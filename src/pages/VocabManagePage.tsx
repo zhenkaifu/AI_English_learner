@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { BookOpen, CheckCircle2, Upload } from "lucide-react";
 import LibraryPage from "./LibraryPage";
@@ -35,18 +35,30 @@ export default function VocabManagePage({
   const active = tab ?? innerTab;
 
   const utils = trpc.useUtils();
+  const stats = trpc.words.stats.useQuery(undefined, { refetchInterval: 30_000 });
+
+  /** 跨标签统一刷新：待学 / 已掌握列表 + 统计（含分段实时词数） */
+  const invalidateAll = useCallback(() => {
+    void utils.words.list.invalidate();
+    void utils.words.stats.invalidate();
+  }, [utils]);
 
   // 切换分段时刷新相关词库查询，避免看到过期数据
   useEffect(() => {
-    void utils.words.list.invalidate();
-    void utils.words.stats.invalidate();
-  }, [active, utils]);
+    invalidateAll();
+  }, [active, invalidateAll]);
 
   function select(next: VocabTab) {
     if (next === active) return;
     if (tab === undefined) setInnerTab(next);
     onTabChange?.(next);
   }
+
+  const counts: Record<VocabTab, number | undefined> = {
+    learning: stats.data?.learning,
+    mastered: stats.data?.mastered,
+    import: undefined,
+  };
 
   return (
     <div className="space-y-4">
@@ -56,27 +68,41 @@ export default function VocabManagePage({
           role="tablist"
           aria-label="词库管理分段"
         >
-          {VOCAB_TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active === id}
-              data-active={active === id}
-              onClick={() => select(id)}
-              className="segmented-item"
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {label}
-            </button>
-          ))}
+          {VOCAB_TABS.map(({ id, label, icon: Icon }) => {
+            const count = counts[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active === id}
+                data-active={active === id}
+                onClick={() => select(id)}
+                className="segmented-item"
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+                {count !== undefined && (
+                  <span className="tabular-nums shrink-0 rounded-full bg-[var(--surface-subtle)] px-1.5 text-[11px] font-semibold leading-5 text-secondary-ink">
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div>
-        {active === "learning" && <LibraryPage />}
-        {active === "mastered" && <MasteredPage />}
-        {active === "import" && <UploadPage />}
+        {active === "learning" && (
+          <LibraryPage embedded onMutated={invalidateAll} />
+        )}
+        {active === "mastered" && (
+          <MasteredPage embedded onMutated={invalidateAll} />
+        )}
+        {active === "import" && (
+          <UploadPage embedded onMutated={invalidateAll} />
+        )}
       </div>
     </div>
   );
