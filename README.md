@@ -57,3 +57,36 @@ DEEPSEEK_API_KEY=sk-...
 DEEPSEEK_BASE_URL=https://api.deepseek.com   # 任何 OpenAI 兼容服务均可
 DEEPSEEK_MODEL=deepseek-chat
 ```
+
+<!-- AITEAM_RUN_GUIDE_START -->
+## 🚀 如何运行本项目
+
+- **项目类型**：🌐 网页应用 (Node / Web)
+- **运行说明**：点击「一键启动项目」启动本地网页服务，就绪后点击「在浏览器打开」即可直接使用「「每日背单词」精简闭环与划词插件设计蓝图」。
+- **访问地址**：http://localhost:3000
+
+### 1. 配置环境变量（如有）
+```bash
+cp .env.example .env
+# 按注释填写 .env 中所需密钥或配置
+```
+
+### 2. 安装依赖（首次运行）
+```bash
+pnpm install
+```
+
+### 3. 启动运行
+```bash
+pnpm run dev
+```
+
+### 4. 构建 / 打包（可选）
+```bash
+pnpm run build
+```
+
+### 使用提示
+- 默认访问地址：http://localhost:3000（如端口被占用会自动顺延，以实际输出网址为准）。
+
+<!-- AITEAM_RUN_GUIDE_END -->
