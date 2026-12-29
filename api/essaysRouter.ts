@@ -49,16 +49,29 @@ export const essaysRouter = createRouter({
       return { ...row, wordDetails, wordIds };
     }),
 
-  /** Generate a fresh essay around `count` vocabulary words. */
+  /**
+   * Generate a fresh essay around `count` vocabulary words, or around an
+   * explicit list of word ids (used by the stage-2 background pre-generation
+   * so the essay matches exactly the words the learner has not mastered yet).
+   */
   generate: publicQuery
     .input(
       z.object({
         count: z.number().int().min(5).max(40).default(15),
+        wordIds: z.array(z.number().int().positive()).min(1).max(20).optional(),
         theme: z.string().trim().max(50).optional(),
         level: z.string().trim().max(30).optional(),
       }),
     )
-    .mutation(async ({ input }) => generateEssay(input)),
+    .mutation(async ({ input }) => {
+      const wordIds = input.wordIds ? [...new Set(input.wordIds)] : undefined;
+      return generateEssay({
+        count: input.count,
+        wordIds,
+        theme: input.theme,
+        level: input.level,
+      });
+    }),
 
   /** Count a finished reading session: bump timesSeen + log the exposure. */
   markRead: publicQuery
