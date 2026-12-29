@@ -26,6 +26,89 @@ type AiQuestion = {
 
 type AiBatchResponse = { word: string; questions: AiQuestion[] }[];
 
+/** One AI-written variant question for a word the learner just got wrong. */
+export type VariantQuestion = {
+  wordId: number;
+  type: "cloze";
+  prompt: string;
+  options: string[];
+  answerIndex: number;
+  explanation: string;
+  source: "ai";
+};
+
+/** Raw (unvalidated) variant question as returned by the model. */
+export type RawVariantQuestion = {
+  word?: string;
+  wordId?: number;
+  type?: string;
+  prompt?: unknown;
+  options?: unknown;
+  answer?: unknown;
+  explanation?: unknown;
+  /** Nested shape requested by the prompt: { word, questions: [...] }. */
+  questions?: RawVariantQuestion[];
+};
+
+/**
+ * Flatten the model payload into a flat list of raw questions.
+ * Accepts both the nested shape requested by the prompt
+ * (`[{ word, questions: [...] }]`) and a flat list of questions, and unwraps
+ * object-wrapped payloads (`{ questions: [...] }` / `{ data: [...] }`).
+ * Nested questions inherit the parent's `word` / `wordId`.
+ */
+function flattenRawVariantQuestions(raw: unknown): RawVariantQuestion[] {
+  const top: unknown[] = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { questions?: unknown })?.questions)
+      ? (raw as { questions: unknown[] }).questions
+      : Array.isArray((raw as { data?: unknown })?.data)
+        ? (raw as { data: unknown[] }).data
+        : [];
+
+  const out: RawVariantQuestion[] = [];
+  for (const entry of top) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as RawVariantQuestion;
+    if (Array.isArray(item.questions)) {
+      for (const child of item.questions) {
+        if (!child || typeof child !== "object") continue;
+        out.push({
+          ...child,
+          word: child.word ?? item.word,
+          wordId: child.wordId ?? item.wordId,
+        });
+      }
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Normalise a question prompt so duplicates can be compared reliably:
+ * lowercase, strip punctuation/quotes, collapse whitespace.
+ */
+export function normalizePrompt(prompt: string): string {
+  return String(prompt ?? "")
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201c\u201d]/g, "'")
+    .replace(/[^a-z0-9\s']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** True when `prompt` repeats any prompt in `excludePrompts` (normalised). */
+export function isPromptDuplicate(
+  prompt: string,
+  excludePrompts: string[] = [],
+): boolean {
+  const key = normalizePrompt(prompt);
+  if (!key) return true;
+  return excludePrompts.some((p) => normalizePrompt(p) === key);
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -158,6 +241,168 @@ export function repairAndValidate(
     explanation: (item.explanation ?? "").trim(),
     source: "ai",
   };
+}
+
+/**
+ * Validate AI-written variant questions: 4 distinct options, a legal answer
+ * index, a non-empty prompt that does not repeat any excluded prompt, and a
+ * word that belongs to the requested set.
+ */
+export function validateVariantQuestions(
+  raw: unknown,
+  targets: Word[],
+  excludePrompts: string[] = [],
+): VariantQuestion[] {
+  const list = flattenRawVariantQuestions(raw);
+
+  const byWord = new Map(targets.map((w) => [w.word.toLowerCase(), w]));
+  const byId = new Map(targets.map((w) => [w.id, w]));
+  const seen = new Set(excludePrompts.map((p) => normalizePrompt(p)));
+  const out: VariantQuestion[] = [];
+
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    if (typeof item.prompt !== "string") continue;
+    const prompt = item.prompt.trim();
+    if (!prompt) continue;
+
+    const key = normalizePrompt(prompt);
+    if (!key || seen.has(key)) continue;
+
+    const target =
+      (typeof item.wordId === "number" ? byId.get(item.wordId) : undefined) ??
+      (typeof item.word === "string"
+        ? byWord.get(item.word.trim().toLowerCase())
+        : undefined);
+    if (!target) continue;
+
+    if (!Array.isArray(item.options)) continue;
+    const options = [
+      ...new Set(
+        item.options
+          .filter((o): o is string => typeof o === "string")
+          .map((o) => o.trim())
+          .filter((o) => o.length > 0),
+      ),
+    ];
+    if (options.length !== 4) continue;
+
+    const answer = typeof item.answer === "string" ? item.answer.trim() : "";
+    let answerIndex = options.findIndex(
+      (o) => o.toLowerCase() === answer.toLowerCase(),
+    );
+    if (answerIndex === -1) {
+      answerIndex = options.findIndex(
+        (o) => o.toLowerCase() === target.word.toLowerCase(),
+      );
+    }
+    if (answerIndex < 0 || answerIndex >= options.length) continue;
+
+    seen.add(key);
+    out.push({
+      wordId: target.id,
+      type: "cloze",
+      prompt,
+      options,
+      answerIndex,
+      explanation:
+        typeof item.explanation === "string" ? item.explanation.trim() : "",
+      source: "ai",
+    });
+  }
+
+  return out;
+}
+
+function buildVariantPrompt(
+  targets: Word[],
+  excludePrompts: string[],
+  level?: string,
+): string {
+  const wordList = targets
+    .map(
+      (w) =>
+        `- ${w.word} (${w.pos || "?"}): ${w.definition}${w.exampleSentence ? ` | original sentence: ${w.exampleSentence}` : ""}`,
+    )
+    .join("\n");
+  const banned = excludePrompts
+    .filter((p) => p.trim().length > 0)
+    .slice(0, 40)
+    .map((p) => `- ${p}`)
+    .join("\n");
+  const levelLine = level
+    ? `\nTarget learner level: ${level}. Keep sentence difficulty and distractor vocabulary appropriate for this level.`
+    : "";
+  return `You are writing BRAND NEW English vocabulary questions for a learner who just got these words wrong. Everything (prompts, options, explanations) MUST be in English only.${levelLine}
+
+Target words:
+${wordList}
+
+For EACH target word, write exactly 1 multiple-choice question of type "cloze":
+- a fresh, natural English sentence using the target word, with the target word replaced by "_____";
+- the sentence MUST use a different context / sentence pattern than the original sentence and than every banned prompt below;
+- the 4 options are English words: the target word plus 3 plausible distractors with a clearly different meaning;
+- options within one question must be unique;
+- "answer" must be the exact text of the correct option;
+- "explanation": one short English sentence reinforcing the meaning.
+
+Banned prompts (never reuse these sentences or prompts):
+${banned || "- (none)"}
+
+Return ONLY a JSON array, one element per target word, in this exact shape:
+[{"word":"<target word>","questions":[{"type":"cloze","prompt":"...","options":["a","b","c","d"],"answer":"...","explanation":"..."}]}]
+
+Rules for the JSON: the top level is an array with one object per target word; each object has "word" (the exact target word) and "questions" (an array holding exactly 1 cloze question). Do not add any other keys or commentary.`;
+}
+
+/**
+ * Ask DeepSeek for fresh variant questions for the given (wrong) words.
+ * Throws a user-actionable Chinese error on timeout, parse failure or when
+ * nothing valid survives de-duplication — never silently returns an empty list.
+ */
+export async function generateVariantQuestions(
+  targets: Word[],
+  excludePrompts: string[] = [],
+  level?: string,
+): Promise<VariantQuestion[]> {
+  if (targets.length === 0) {
+    throw new Error("没有需要生成变式题的错词，请先完成一轮练习后再试。");
+  }
+  if (!hasAiConfig()) {
+    throw new Error(
+      "AI 服务未配置（缺少 DEEPSEEK_API_KEY），无法生成错题变式题，请配置后重试。",
+    );
+  }
+
+  let data: unknown;
+  try {
+    data = await chatJson<unknown>({
+      system:
+        "You are an expert ESL quiz writer. You output strictly valid JSON only.",
+      user: buildVariantPrompt(targets, excludePrompts, level),
+      temperature: 0.9,
+      maxTokens: 4096,
+      timeoutMs: 60_000,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/abort|timeout|timed out/i.test(msg)) {
+      throw new Error(
+        "AI 出题超时，请稍后重试（可减少错词数量或检查网络后重新生成变式题）。",
+      );
+    }
+    throw new Error(
+      `AI 生成错题变式题失败：${msg}。请稍后重试，或检查 AI 服务配置后重新生成。`,
+    );
+  }
+
+  const questions = validateVariantQuestions(data, targets, excludePrompts);
+  if (questions.length === 0) {
+    throw new Error(
+      "AI 返回的变式题全部与首轮题干重复或格式不合法，未能生成有效题目，请重新生成。",
+    );
+  }
+  return questions;
 }
 
 async function generateBatchWithAi(
