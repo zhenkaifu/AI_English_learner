@@ -16,6 +16,34 @@ const wordInput = z.object({
 /** YYYY-MM-DD in Beijing time for grouping practice logs by day. */
 const BJ_DAY = sql<string>`DATE_FORMAT(CONVERT_TZ(${"createdAt"}, '+00:00', '+08:00'), '%Y-%m-%d')`;
 
+/** 词库列表单页上限：待学词库可能上千条，分页由前端按页切片。 */
+export const LIST_MAX_ROWS = 5000;
+
+/**
+ * 关键字条件：英文词形或中文释义任一命中即可。
+ * 空串 / 纯空白视为「无关键字」，返回 undefined 表示不加过滤（返回全量）。
+ */
+export function buildSearchCondition(raw: string | undefined | null) {
+  const keyword = (raw ?? "").trim();
+  if (!keyword) return undefined;
+  const pattern = `%${keyword}%`;
+  return or(like(words.word, pattern), like(words.definition, pattern));
+}
+
+/** 列表排序：字母序 / 掌握度升序 / 最近练习倒序。 */
+export function buildListOrder(sort: "alpha" | "mastery" | "recent") {
+  if (sort === "mastery") {
+    return [
+      asc(sql`${words.timesCorrect} / (${words.timesSeen} + 1)`),
+      asc(words.word),
+    ];
+  }
+  if (sort === "recent") {
+    return [desc(words.lastPracticedAt), asc(words.word)];
+  }
+  return [asc(words.word)];
+}
+
 export const wordsRouter = createRouter({
   stats: publicQuery.query(async () => {
     const db = getDb();
@@ -116,33 +144,37 @@ export const wordsRouter = createRouter({
       return { days, streak };
     }),
 
+  /**
+   * 词库列表（待学 / 已掌握）。
+   * - 空搜索串（含纯空白）返回该状态下的全量单词，不做任何关键字过滤；
+   * - 非空关键字按英文词形或中文释义模糊匹配；
+   * - 完整透传 exampleSentence / sourceUrl，供列表展示网页原句与来源。
+   */
   list: publicQuery
     .input(
       z.object({
         status: z.enum(["learning", "mastered"]),
-        search: z.string().trim().max(100).optional(),
+        search: z.string().max(100).optional(),
         sort: z.enum(["alpha", "mastery", "recent"]).default("alpha"),
       }),
     )
     .query(async ({ input }) => {
       const db = getDb();
       const conds = [eq(words.status, input.status)];
-      if (input.search) conds.push(like(words.word, `%${input.search}%`));
-      const order =
-        input.sort === "mastery"
-          ? [
-              asc(sql`${words.timesCorrect} / (${words.timesSeen} + 1)`),
-              asc(words.word),
-            ]
-          : input.sort === "recent"
-            ? [desc(words.lastPracticedAt), asc(words.word)]
-            : [asc(words.word)];
-      return db
-        .select()
-        .from(words)
-        .where(and(...conds))
-        .orderBy(...order)
-        .limit(1000);
+      const searchCond = buildSearchCondition(input.search);
+      if (searchCond) conds.push(searchCond);
+      try {
+        return await db
+          .select()
+          .from(words)
+          .where(and(...conds))
+          .orderBy(...buildListOrder(input.sort))
+          .limit(LIST_MAX_ROWS);
+      } catch (err) {
+        // 绝不静默退化为空列表：把真实原因抛给前端，避免「有词却显示 0」
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(`词库列表查询失败：${detail}`);
+      }
     }),
 
   /**

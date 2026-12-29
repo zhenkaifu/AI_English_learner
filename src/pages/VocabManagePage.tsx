@@ -48,6 +48,11 @@ export default function VocabManagePage({
     invalidateAll();
   }, [active, invalidateAll]);
 
+  // 斩词 / 恢复待学 / 批量导入后：列表与三标签计数同步刷新
+  const handleMutated = useCallback(() => {
+    invalidateAll();
+  }, [invalidateAll]);
+
   function select(next: VocabTab) {
     if (next === active) return;
     if (tab === undefined) setInnerTab(next);
@@ -95,13 +100,13 @@ export default function VocabManagePage({
 
       <div>
         {active === "learning" && (
-          <LibraryPage embedded onMutated={invalidateAll} />
+          <LibraryPage embedded onMutated={handleMutated} />
         )}
         {active === "mastered" && (
-          <MasteredPage embedded onMutated={invalidateAll} />
+          <MasteredPage embedded onMutated={handleMutated} />
         )}
         {active === "import" && (
-          <UploadPage embedded onMutated={invalidateAll} />
+          <UploadPage embedded onMutated={handleMutated} />
         )}
       </div>
     </div>

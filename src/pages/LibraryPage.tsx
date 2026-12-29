@@ -76,7 +76,14 @@ export default function LibraryPage({ embedded = false, onMutated }: LibraryPage
   const [editForm, setEditForm] = useState({ word: "", pos: "", definition: "" });
 
   const utils = trpc.useUtils();
-  const list = trpc.words.list.useQuery({ status: "learning", search, sort });
+  // 空搜索串不传 search，避免后端把空串当成关键字过滤掉全部单词
+  const keyword = search.trim();
+  const list = trpc.words.list.useQuery({
+    status: "learning",
+    ...(keyword ? { search: keyword } : {}),
+    sort,
+  });
+  const stats = trpc.words.stats.useQuery();
 
   const invalidate = () => {
     void utils.words.list.invalidate();
@@ -112,6 +119,22 @@ export default function LibraryPage({ embedded = false, onMutated }: LibraryPage
   const pageCount = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount - 1);
   const rows = all.slice(pageSafe * PAGE_SIZE, (pageSafe + 1) * PAGE_SIZE);
+
+  // 顶栏统计（全库待学数）与当前列表条数分开展示，避免「有词却显示 0」的误读
+  const totalLearning = stats.data?.learning;
+  const listCount = all.length;
+  const countLabel = list.isLoading
+    ? "正在加载…"
+    : list.isError
+      ? "加载失败"
+      : keyword && totalLearning !== undefined
+        ? `匹配 ${listCount} / 待学 ${totalLearning} 个单词`
+        : `共 ${listCount} 个待学单词`;
+  const emptyText = keyword
+    ? `没有匹配「${keyword}」的待学单词`
+    : "待学词库还是空的，去「批量导入」添加单词吧";
+  // 查询失败时明确报错，绝不静默显示成「0 个单词」
+  const errorMessage = list.error?.message || "请检查服务状态后重试";
 
   const allChecked = rows.length > 0 && rows.every((w) => selected.has(w.id));
 
@@ -255,14 +278,19 @@ export default function LibraryPage({ embedded = false, onMutated }: LibraryPage
         <label htmlFor="select-all" className="shrink-0">
           全选本页
         </label>
-        <span className="tabular-nums shrink-0">共 {all.length} 个待学单词</span>
+        <span
+          className={`tabular-nums shrink-0${list.isError ? " font-medium text-red-600" : ""}`}
+        >
+          {countLabel}
+        </span>
         {!embedded && (
           <span className="truncate">· 点「斩」把已掌握的词移出每日学习</span>
         )}
       </div>
 
       <div className="space-y-2">
-        {rows.map((w) => {
+        {!list.isError &&
+          rows.map((w) => {
           const mastery = masteryPercent(w.timesSeen, w.timesCorrect);
           return (
             <div
@@ -361,13 +389,31 @@ export default function LibraryPage({ embedded = false, onMutated }: LibraryPage
             </div>
           );
         })}
-        {all.length === 0 && (
-          <p className="py-16 text-center text-secondary-ink">没有匹配的单词</p>
-        )}
+        {list.isLoading ? (
+          <p className="py-16 text-center text-secondary-ink">
+            正在加载待学单词…
+          </p>
+        ) : list.isError ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-sm font-medium text-red-600">
+              待学词库加载失败：{errorMessage}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => void list.refetch()}
+            >
+              重试
+            </Button>
+          </div>
+        ) : all.length === 0 ? (
+          <p className="py-16 text-center text-secondary-ink">{emptyText}</p>
+        ) : null}
       </div>
 
       {/* pagination */}
-      {pageCount > 1 && (
+      {!list.isError && pageCount > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3">
           <Button
             size="sm"
