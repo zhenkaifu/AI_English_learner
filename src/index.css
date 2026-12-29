@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    /* ---------- shadcn 基础变量（保持组件库可用） ---------- */
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
@@ -32,6 +33,29 @@
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* ---------- 每日背单词 Design Tokens（清爽白底 + 翠绿点缀） ---------- */
+    --surface-canvas: #f4fbf7;
+    --surface-canvas-top: #ecfdf5;
+    --surface-canvas-bottom: #f8fafc;
+    --surface-card: #ffffff;
+    --surface-subtle: #f8fafc;
+    --border-subtle: #e2e8f0;
+
+    --brand-primary: #10b981;
+    --brand-primary-hover: #059669;
+    --brand-soft: #ecfdf5;
+
+    --accent-amber: #d97706;
+    --accent-danger: #ef4444;
+
+    --text-primary: #0f172a;
+    --text-secondary: #64748b;
+
+    --radius-card: 1rem;
+    --radius-control: 0.75rem;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.12);
+    --scrollbar-size: 6px;
   }
 
   .dark {
@@ -69,7 +93,122 @@
   * {
     @apply border-border;
   }
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.28) transparent;
+  }
   body {
     @apply bg-background text-foreground;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
   }
+}
+
+@layer components {
+  /* 页面画布：白底 + 顶部微渐变，与纯白卡片拉开层次 */
+  .app-canvas {
+    min-height: 100vh;
+    background-color: var(--surface-canvas);
+    background-image: linear-gradient(
+      180deg,
+      var(--surface-canvas-top) 0%,
+      var(--surface-canvas) 32%,
+      var(--surface-canvas-bottom) 100%
+    );
+  }
+
+  /* 卡片表面：纯白 + 1px 细腻描边，严禁粗灰硬框 */
+  .surface-card {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* 次级容器：例句引用区、分段控件底槽 */
+  .surface-subtle {
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+
+  /* 主 CTA */
+  .btn-brand {
+    background-color: var(--brand-primary);
+    color: #ffffff;
+    border-radius: var(--radius-control);
+    font-weight: 700;
+    transition: background-color 150ms ease;
+  }
+  .btn-brand:hover:not(:disabled) {
+    background-color: var(--brand-primary-hover);
+  }
+  .btn-brand:disabled {
+    opacity: 0.55;
+  }
+
+  /* 分段控件：紧凑、不分段折行 */
+  .segmented {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+  .segmented-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 6px 12px;
+    border-radius: calc(var(--radius-control) - 4px);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .segmented-item:hover {
+    color: var(--text-primary);
+  }
+  .segmented-item[data-active="true"] {
+    background-color: var(--surface-card);
+    color: var(--brand-primary-hover);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+}
+
+@layer utilities {
+  /* 数字等宽对齐，避免指标跳动与黏连 */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+  .text-primary-ink {
+    color: var(--text-primary);
+  }
+  .text-secondary-ink {
+    color: var(--text-secondary);
+  }
+}
+
+/* ---------- 6px 弱化贴边滚动条 ---------- */
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.26);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.42);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }

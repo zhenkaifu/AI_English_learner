@@ -1,23 +1,18 @@
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
-import { BookOpen, Library, CheckCircle2, Upload, GraduationCap, BookOpenText, BookMarked } from "lucide-react";
+import { BookOpen, BookMarked, Library, GraduationCap } from "lucide-react";
 import StudyPage from "./StudyPage";
-import LibraryPage from "./LibraryPage";
-import MasteredPage from "./MasteredPage";
-import UploadPage from "./UploadPage";
-import ReadingPage from "./ReadingPage";
 import LookupPage from "./LookupPage";
+import VocabManagePage from "./VocabManagePage";
 import { getAccent, setAccent, type Accent } from "@/lib/speech";
+import "@/App.css";
 
-type Tab = "study" | "lookup" | "reading" | "library" | "mastered" | "upload";
+type Tab = "study" | "lookup" | "vocab";
 
 const TABS: { id: Tab; label: string; icon: typeof BookOpen }[] = [
   { id: "study", label: "学习", icon: BookOpen },
   { id: "lookup", label: "查词", icon: BookMarked },
-  { id: "reading", label: "阅读", icon: BookOpenText },
-  { id: "library", label: "词库", icon: Library },
-  { id: "mastered", label: "已掌握", icon: CheckCircle2 },
-  { id: "upload", label: "导入", icon: Upload },
+  { id: "vocab", label: "词库管理", icon: Library },
 ];
 
 export default function Home() {
@@ -28,40 +23,49 @@ export default function Home() {
     refetchInterval: 30_000,
   });
 
-  function practiceWords(wordIds: number[]) {
-    setPracticeRequest({ wordIds });
-    setTab("study");
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-white">
+    <div className="app-canvas">
       {/* Header */}
-      <header className="sticky top-0 z-10 border-b bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-white">
+      <header
+        className="sticky top-0 z-10 backdrop-blur"
+        style={{
+          backgroundColor: "rgba(255, 255, 255, 0.86)",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{ backgroundColor: "var(--brand-primary)" }}
+            >
               <GraduationCap className="h-5 w-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-bold leading-tight text-gray-900">
+            <div className="min-w-0">
+              <h1
+                className="truncate text-lg font-bold leading-tight"
+                style={{ color: "var(--text-primary)" }}
+              >
                 每日背单词
               </h1>
-              <p className="text-xs text-gray-500">AI 出题 · 遗忘曲线复习</p>
+              <p className="truncate text-xs" style={{ color: "var(--text-secondary)" }}>
+                AI 出题 · 遗忘曲线复习
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-xs sm:text-sm">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {stats.data && (
-              <>
-                <span className="text-gray-500">
-                  词库 <b className="text-gray-900">{stats.data.total}</b>
+              <div className="flex items-center gap-2 text-xs sm:gap-3 sm:text-sm">
+                <span className="stat-chip">
+                  词库 <b>{stats.data.total}</b>
                 </span>
-                <span className="text-gray-500">
-                  待学 <b className="text-emerald-600">{stats.data.learning}</b>
+                <span className="stat-chip">
+                  待学 <b style={{ color: "var(--brand-primary-hover)" }}>{stats.data.learning}</b>
                 </span>
-                <span className="text-gray-500">
-                  已斩 <b className="text-amber-600">{stats.data.mastered}</b>
+                <span className="stat-chip">
+                  已斩 <b style={{ color: "var(--accent-amber)" }}>{stats.data.mastered}</b>
                 </span>
-              </>
+              </div>
             )}
             <button
               onClick={() => {
@@ -70,25 +74,29 @@ export default function Home() {
                 setAccentState(next);
               }}
               title="切换发音口音"
-              className="rounded-lg bg-gray-100 px-2 py-1 text-xs font-bold text-gray-500 transition-colors hover:bg-gray-200"
+              className="whitespace-nowrap rounded-lg px-2 py-1 text-xs font-bold transition-colors"
+              style={{
+                backgroundColor: "var(--surface-subtle)",
+                border: "1px solid var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
             >
               {accent === "us" ? "🇺🇸 美音" : "🇬🇧 英音"}
             </button>
           </div>
         </div>
-        {/* Tabs */}
-        <nav className="mx-auto flex max-w-3xl px-2">
+        {/* Tabs：学习 / 查词 / 词库管理 三入口 */}
+        <nav className="mx-auto flex max-w-3xl px-2" role="tablist" aria-label="主导航">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
+              role="tab"
+              aria-selected={tab === id}
+              data-active={tab === id}
               onClick={() => setTab(id)}
-              className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 px-2 py-2.5 text-sm font-medium transition-colors ${
-                tab === id
-                  ? "border-emerald-500 text-emerald-600"
-                  : "border-transparent text-gray-500 hover:text-gray-800"
-              }`}
+              className="nav-tab"
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-4 w-4 shrink-0" />
               {label}
             </button>
           ))}
@@ -102,11 +110,8 @@ export default function Home() {
             onPracticeConsumed={() => setPracticeRequest(null)}
           />
         )}
-        {tab === "reading" && <ReadingPage onPracticeWords={practiceWords} />}
         {tab === "lookup" && <LookupPage />}
-        {tab === "library" && <LibraryPage />}
-        {tab === "mastered" && <MasteredPage />}
-        {tab === "upload" && <UploadPage />}
+        {tab === "vocab" && <VocabManagePage />}
       </main>
     </div>
   );

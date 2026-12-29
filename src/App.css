@@ -1,42 +1,54 @@
-#root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+/* 应用级样式：仅保留与 Design Tokens 对齐的少量布局辅助类，
+   旧的 Vite 模板样式（#root 居中、.logo、.card、.read-the-docs）已废弃并原地清理。 */
+
+/* 顶部导航 Tab：三入口等宽、图标与文字不折行 */
+.nav-tab {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 10px 8px;
+  border-bottom: 2px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+.nav-tab:hover {
+  color: var(--text-primary);
 }
 
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.nav-tab[data-active="true"] {
+  border-bottom-color: var(--brand-primary);
+  color: var(--brand-primary-hover);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
+/* 顶部计数：分块展示 + 等宽数字，严禁文本黏连 */
+.stat-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
-.card {
-  padding: 2em;
+.stat-chip b {
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-.read-the-docs {
-  color: #888;
+/* 查词栏：输入框与主按钮严格单行内联 */
+.lookup-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lookup-bar > * {
+  min-width: 0;
 }
