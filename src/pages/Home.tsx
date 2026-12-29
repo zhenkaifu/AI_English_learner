@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
-import { BookOpen, BookMarked, Library, GraduationCap } from "lucide-react";
+import { BookOpen, BookMarked, Library, GraduationCap, Puzzle } from "lucide-react";
 import StudyPage from "./StudyPage";
+import ExtensionGuideDialog from "@/components/ExtensionGuideDialog";
 import LookupPage from "./LookupPage";
 import VocabManagePage, { type VocabTab } from "./VocabManagePage";
 import { getAccent, setAccent, type Accent } from "@/lib/speech";
@@ -20,6 +21,7 @@ export default function Home() {
   const [vocabTab, setVocabTab] = useState<VocabTab>("learning");
   const [accent, setAccentState] = useState<Accent>(getAccent());
   const [practiceRequest, setPracticeRequest] = useState<{ wordIds: number[] } | null>(null);
+  const [extGuideOpen, setExtGuideOpen] = useState(false);
   const stats = trpc.words.stats.useQuery(undefined, {
     refetchInterval: 30_000,
   });
@@ -68,6 +70,16 @@ export default function Home() {
                 </span>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setExtGuideOpen(true)}
+              title="划词插件引导与连通检测"
+              aria-haspopup="dialog"
+              className="ext-entry-btn whitespace-nowrap"
+            >
+              <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              插件
+            </button>
             <button
               onClick={() => {
                 const next: Accent = accent === "us" ? "uk" : "us";
@@ -120,6 +132,8 @@ export default function Home() {
           <VocabManagePage tab={vocabTab} onTabChange={setVocabTab} />
         )}
       </main>
+
+      <ExtensionGuideDialog open={extGuideOpen} onOpenChange={setExtGuideOpen} />
     </div>
   );
 }
