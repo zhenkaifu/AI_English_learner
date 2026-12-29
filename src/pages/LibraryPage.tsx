@@ -20,6 +20,8 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  Quote,
+  ExternalLink,
 } from "lucide-react";
 
 type WordRow = {
@@ -27,6 +29,8 @@ type WordRow = {
   word: string;
   pos: string;
   definition: string;
+  exampleSentence?: string | null;
+  sourceUrl?: string | null;
   timesSeen: number;
   timesCorrect: number;
 };
@@ -35,13 +39,35 @@ type Sort = "alpha" | "mastery" | "recent";
 
 const PAGE_SIZE = 50;
 
+/** 原句摘要：折叠换行并截断，避免长句撑破紧凑列表 */
+function summarizeSentence(sentence: string, max = 120): string {
+  const flat = sentence.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+/** 来源外链的展示域名，解析失败时回退为原始地址 */
+function sourceHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+export type LibraryPageProps = {
+  /** 嵌入到词库管理分段中渲染：去掉冗余页头，筛选栏单行紧凑 */
+  embedded?: boolean;
+  /** 新增 / 编辑 / 斩词 / 删除后通知父级联动刷新 */
+  onMutated?: () => void;
+};
+
 /** 与后端 api/srs.ts 相同的掌握度公式：正确率 × 曝光置信度 */
 function masteryPercent(timesSeen: number, timesCorrect: number): number {
   if (timesSeen <= 0) return 0;
   return Math.round((timesCorrect / timesSeen) * Math.min(1, timesSeen / 6) * 100);
 }
 
-export default function LibraryPage() {
+export default function LibraryPage({ embedded = false, onMutated }: LibraryPageProps = {}) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("alpha");
   const [page, setPage] = useState(0);
@@ -53,8 +79,9 @@ export default function LibraryPage() {
   const list = trpc.words.list.useQuery({ status: "learning", search, sort });
 
   const invalidate = () => {
-    utils.words.list.invalidate();
-    utils.words.stats.invalidate();
+    void utils.words.list.invalidate();
+    void utils.words.stats.invalidate();
+    onMutated?.();
   };
   const setStatus = trpc.words.setStatus.useMutation({ onSuccess: invalidate });
   const remove = trpc.words.remove.useMutation({ onSuccess: invalidate });
@@ -140,9 +167,19 @@ export default function LibraryPage() {
 
   return (
     <div>
-      <div className="mb-4 flex gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+      {!embedded && (
+        <div className="mb-4 flex items-baseline gap-2">
+          <h2 className="text-lg font-bold text-primary-ink">待学词库</h2>
+          <span className="text-xs text-secondary-ink">
+            点「斩」把已掌握的词移出每日学习
+          </span>
+        </div>
+      )}
+
+      {/* 搜索 + 排序 + 导出：单行紧凑，不折行 */}
+      <div className="mb-3 flex flex-nowrap items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary-ink" />
           <Input
             value={search}
             onChange={(e) => {
@@ -150,23 +187,28 @@ export default function LibraryPage() {
               setPage(0);
             }}
             placeholder="搜索单词…"
-            className="rounded-xl pl-9"
+            className="h-9 rounded-xl pl-9"
           />
         </div>
         <select
           value={sort}
+          aria-label="排序方式"
           onChange={(e) => {
             setSort(e.target.value as Sort);
             setPage(0);
           }}
-          className="rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-600"
+          className="h-9 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-sm text-secondary-ink outline-none focus-visible:border-[var(--brand-primary)]"
         >
           <option value="alpha">按字母</option>
           <option value="mastery">按掌握度</option>
           <option value="recent">按最近练习</option>
         </select>
-        <Button variant="outline" onClick={exportCsv} className="rounded-xl">
-          <Download className="mr-1 h-4 w-4" />
+        <Button
+          variant="outline"
+          onClick={exportCsv}
+          className="h-9 shrink-0 rounded-xl border-[var(--border-subtle)] px-3"
+        >
+          <Download className="mr-1 h-4 w-4 shrink-0" />
           导出
         </Button>
       </div>
@@ -208,13 +250,16 @@ export default function LibraryPage() {
         </div>
       )}
 
-      <p className="mb-3 flex items-center gap-2 text-xs text-gray-400">
+      <div className="mb-3 flex flex-nowrap items-center gap-2 text-xs text-secondary-ink">
         <Checkbox checked={allChecked} onCheckedChange={toggleAll} id="select-all" />
-        <label htmlFor="select-all">全选本页</label>
-        <span className="ml-2">
-          共 {all.length} 个待学单词 · 点「斩」把已掌握的词移出每日学习
-        </span>
-      </p>
+        <label htmlFor="select-all" className="shrink-0">
+          全选本页
+        </label>
+        <span className="tabular-nums shrink-0">共 {all.length} 个待学单词</span>
+        {!embedded && (
+          <span className="truncate">· 点「斩」把已掌握的词移出每日学习</span>
+        )}
+      </div>
 
       <div className="space-y-2">
         {rows.map((w) => {
@@ -222,7 +267,7 @@ export default function LibraryPage() {
           return (
             <div
               key={w.id}
-              className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100"
+              className="surface-card flex items-center justify-between p-3.5"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <Checkbox
@@ -231,12 +276,37 @@ export default function LibraryPage() {
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-gray-900">{w.word}</span>
+                    <span className="font-bold text-primary-ink">{w.word}</span>
                     <Badge variant="secondary" className="text-xs">
                       {w.pos}
                     </Badge>
                   </div>
-                  <p className="mt-0.5 truncate text-sm text-gray-500">{w.definition}</p>
+                  <p className="mt-0.5 truncate text-sm text-secondary-ink">{w.definition}</p>
+                  {(w.exampleSentence || w.sourceUrl) && (
+                    <div className="surface-subtle mt-1.5 flex items-center gap-2 px-2 py-1">
+                      {w.exampleSentence && (
+                        <p
+                          className="min-w-0 flex-1 truncate text-xs italic text-secondary-ink"
+                          title={w.exampleSentence}
+                        >
+                          <Quote className="mr-1 inline h-3 w-3 shrink-0 align-[-2px] text-[var(--brand-primary)]" />
+                          {summarizeSentence(w.exampleSentence)}
+                        </p>
+                      )}
+                      {w.sourceUrl && (
+                        <a
+                          href={w.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          title={w.sourceUrl}
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[var(--brand-primary-hover)] hover:bg-[var(--brand-soft)]"
+                        >
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                          {sourceHost(w.sourceUrl)}
+                        </a>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-1.5 flex items-center gap-2">
                     <div className="h-1.5 w-24 overflow-hidden rounded-full bg-gray-100">
                       <div
@@ -250,7 +320,7 @@ export default function LibraryPage() {
                         style={{ width: `${mastery}%` }}
                       />
                     </div>
-                    <span className="text-[10px] text-gray-400">
+                    <span className="tabular-nums text-[10px] text-secondary-ink">
                       {w.timesSeen === 0
                         ? "未练过"
                         : `掌握度 ${mastery}% · ${w.timesCorrect}/${w.timesSeen} 对`}
@@ -292,7 +362,7 @@ export default function LibraryPage() {
           );
         })}
         {all.length === 0 && (
-          <p className="py-16 text-center text-gray-400">没有匹配的单词</p>
+          <p className="py-16 text-center text-secondary-ink">没有匹配的单词</p>
         )}
       </div>
 
