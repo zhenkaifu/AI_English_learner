@@ -3,7 +3,7 @@ import { trpc } from "@/providers/trpc";
 import { BookOpen, BookMarked, Library, GraduationCap } from "lucide-react";
 import StudyPage from "./StudyPage";
 import LookupPage from "./LookupPage";
-import VocabManagePage from "./VocabManagePage";
+import VocabManagePage, { type VocabTab } from "./VocabManagePage";
 import { getAccent, setAccent, type Accent } from "@/lib/speech";
 import "@/App.css";
 
@@ -17,6 +17,7 @@ const TABS: { id: Tab; label: string; icon: typeof BookOpen }[] = [
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>("study");
+  const [vocabTab, setVocabTab] = useState<VocabTab>("learning");
   const [accent, setAccentState] = useState<Accent>(getAccent());
   const [practiceRequest, setPracticeRequest] = useState<{ wordIds: number[] } | null>(null);
   const stats = trpc.words.stats.useQuery(undefined, {
@@ -108,10 +109,16 @@ export default function Home() {
           <StudyPage
             practiceRequest={practiceRequest}
             onPracticeConsumed={() => setPracticeRequest(null)}
+            onNavigateToImport={() => {
+              setVocabTab("import");
+              setTab("vocab");
+            }}
           />
         )}
         {tab === "lookup" && <LookupPage />}
-        {tab === "vocab" && <VocabManagePage />}
+        {tab === "vocab" && (
+          <VocabManagePage tab={vocabTab} onTabChange={setVocabTab} />
+        )}
       </main>
     </div>
   );
