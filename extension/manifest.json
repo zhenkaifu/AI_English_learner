@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "WordQuest 划词助手",
+  "version": "1.0.0",
+  "description": "在任意网页划选英文单词或短语，一键查词并加入 WordQuest 生词本，自动记录网页原句。",
+  "minimum_chrome_version": "102",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "WordQuest 划词助手",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["sentence-extractor.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
