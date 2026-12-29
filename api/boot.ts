@@ -5,10 +5,29 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { env } from "./lib/env";
+import { extRouter } from "./extRouter";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
 app.use(bodyLimit({ maxSize: 50 * 1024 * 1024 }));
+
+// Browser-extension API: its own permissive CORS (any origin), scoped to
+// /api/ext/* only so /api/trpc/* keeps its default same-origin behaviour.
+app.use("/api/ext/*", async (c, next) => {
+  const cors = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+  };
+  if (c.req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors });
+  }
+  await next();
+  for (const [k, v] of Object.entries(cors)) c.res.headers.set(k, v);
+});
+app.route("/api/ext", extRouter);
+
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({
     endpoint: "/api/trpc",

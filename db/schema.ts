@@ -18,6 +18,10 @@ export const words = mysqlTable(
     word: varchar("word", { length: 128 }).notNull().unique(),
     pos: varchar("pos", { length: 64 }).notNull().default(""),
     definition: text("definition").notNull(),
+    /** Original sentence the word was met in (e.g. captured by the browser extension). */
+    exampleSentence: text("exampleSentence"),
+    /** Link to the page the word came from. */
+    sourceUrl: varchar("sourceUrl", { length: 512 }),
     status: mysqlEnum("status", ["learning", "mastered"])
       .notNull()
       .default("learning"),
