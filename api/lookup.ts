@@ -21,8 +21,12 @@ type YoudaoCollinsTr = {
   tran?: string;
   exam_sents?: { sent?: { eng_sent?: string }[] };
 };
-type YoudaoEeTr = { tran?: string; examples?: string[] };
+type YoudaoEeTr = {
+  tran?: string | { l?: { i?: string } }; // some responses nest the text
+  examples?: string[];
+};
 type YoudaoResponse = {
+  input?: string;
   collins?: {
     collins_entries?: {
       entries?: { entry?: { tran_entry?: YoudaoCollinsTr[] }[] };
@@ -101,7 +105,8 @@ function parseWordNet(data: YoudaoResponse): LookupMeaning[] {
   const out: LookupMeaning[] = [];
   for (const p of data.ee?.word?.trs ?? []) {
     for (const t of (p.tr ?? []).slice(0, 2)) {
-      const definition = (t.tran ?? "").trim();
+      const raw = t.tran;
+      const definition = (typeof raw === "string" ? raw : (raw?.l?.i ?? "")).trim();
       if (!definition) continue;
       out.push({
         pos: (p.pos ?? "").trim(),
@@ -124,6 +129,18 @@ async function lookupFromYoudao(word: string): Promise<LookupResult | null> {
     );
     if (!res.ok) return null;
     const data = (await res.json()) as YoudaoResponse;
+
+    // CRITICAL: for words Youdao doesn't know, this endpoint silently returns
+    // a RANDOM unrelated word instead of an error. Reject mismatches.
+    const returned = (
+      data.simple?.word?.[0]?.["return-phrase"] ??
+      data.input ??
+      ""
+    ).toLowerCase();
+    if (returned && returned !== word.toLowerCase()) {
+      console.warn(`[lookup] Youdao returned "${returned}" for "${word}" — rejecting`);
+      return null;
+    }
 
     // Collins first (common senses first, full-sentence simple English),
     // then the WordNet-style ee section, skipping duplicate senses.
